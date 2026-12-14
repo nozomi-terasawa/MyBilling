@@ -9,6 +9,7 @@ data class CoinShopViewModelState(
   val isError: Boolean = false,
   val balance: Int = 0,
   val products: List<CoinProduct> = emptyList(),
+  val selectedProductId: String? = null,
   val behaviors: List<CoinShopUiBehavior> = emptyList(),
 ) {
   fun toUiState(): CoinShopUiState = when {
@@ -21,8 +22,10 @@ data class CoinShopViewModelState(
           productId = it.productId,
           name = it.name,
           formattedPrice = it.formattedPrice,
+          isSelected = it.productId == selectedProductId,
         )
       },
+      isPurchaseEnabled = selectedProductId != null,
     )
   }
 
@@ -35,6 +38,7 @@ sealed interface CoinShopUiState {
   data class Success(
     val balance: Int,
     val products: List<CoinProductUiModel>,
+    val isPurchaseEnabled: Boolean,
   ) : CoinShopUiState
 }
 
@@ -42,6 +46,7 @@ data class CoinProductUiModel(
   val productId: String,
   val name: String,
   val formattedPrice: String,
+  val isSelected: Boolean,
 )
 
 sealed interface CoinShopUiBehavior {

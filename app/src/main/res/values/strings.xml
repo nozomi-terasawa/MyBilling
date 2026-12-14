@@ -3,6 +3,8 @@
   <string name="app_name">MyBilling</string>
   <string name="coin_shop_title">コインショップ</string>
   <string name="coin_shop_balance">所持コイン: %1$d</string>
+  <string name="coin_shop_purchase">購入する</string>
+  <string name="coin_shop_empty">商品がありません。Play Console の登録を確認してください</string>
   <string name="coin_shop_retry">再読み込み</string>
   <string name="coin_shop_error">商品を取得できませんでした</string>
   <string name="coin_shop_purchased">%1$d コインを追加しました</string>

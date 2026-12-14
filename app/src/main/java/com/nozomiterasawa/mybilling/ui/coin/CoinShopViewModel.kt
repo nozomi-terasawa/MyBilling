@@ -60,8 +60,13 @@ class CoinShopViewModel @Inject constructor(
     load()
   }
 
+  fun onClickProduct(productId: String) {
+    viewModelState.update { it.copy(selectedProductId = productId) }
+  }
+
   // ankara-Android と同じく、購入画面を出すために Activity を受け取る
-  fun onClickProduct(activity: Activity, productId: String) {
+  fun onClickPurchase(activity: Activity) {
+    val productId = viewModelState.value.selectedProductId ?: return
     viewModelScope.launch {
       runCatching { coinRepository.purchase(activity, productId) }
         .onFailure {

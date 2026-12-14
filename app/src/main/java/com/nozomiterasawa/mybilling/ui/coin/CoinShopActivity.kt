@@ -53,7 +53,8 @@ class CoinShopActivity : ComponentActivity() {
     MaterialTheme {
       CoinShopScreen(
         uiState = uiState,
-        onClickProduct = { productId -> viewModel.onClickProduct(this, productId) },
+        onClickProduct = viewModel::onClickProduct,
+        onClickPurchase = { viewModel.onClickPurchase(this) },
         onClickRetry = viewModel::onClickRetry,
       )
     }

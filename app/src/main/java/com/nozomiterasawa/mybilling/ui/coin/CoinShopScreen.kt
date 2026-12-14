@@ -2,6 +2,7 @@
 // file: CoinShopScreen.kt
 package com.nozomiterasawa.mybilling.ui.coin
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -32,10 +36,24 @@ import com.nozomiterasawa.mybilling.R
 internal fun CoinShopScreen(
   uiState: CoinShopUiState,
   onClickProduct: (productId: String) -> Unit,
+  onClickPurchase: () -> Unit,
   onClickRetry: () -> Unit,
 ) {
   Scaffold(
     topBar = { TopAppBar(title = { Text(stringResource(R.string.coin_shop_title)) }) },
+    bottomBar = {
+      if (uiState is CoinShopUiState.Success) {
+        Button(
+          onClick = onClickPurchase,
+          enabled = uiState.isPurchaseEnabled,
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        ) {
+          Text(stringResource(R.string.coin_shop_purchase))
+        }
+      }
+    },
   ) { padding ->
     val modifier = Modifier
       .fillMaxSize()
@@ -80,15 +98,57 @@ private fun SuccessSection(
         style = MaterialTheme.typography.headlineSmall,
       )
     }
+    if (products.isEmpty()) {
+      // Play Console に商品が無い・有効になっていないと空になる
+      item { Text(stringResource(R.string.coin_shop_empty)) }
+    }
     items(products, key = { it.productId }) { product ->
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+      ProductCard(
+        product = product,
+        onClick = { onClickProduct(product.productId) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun ProductCard(
+  product: CoinProductUiModel,
+  onClick: () -> Unit,
+) {
+  Card(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
+    border = if (product.isSelected) {
+      BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+      null
+    },
+    colors = CardDefaults.cardColors(
+      containerColor = if (product.isSelected) {
+        MaterialTheme.colorScheme.primaryContainer
+      } else {
+        MaterialTheme.colorScheme.surfaceVariant
+      },
+    ),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      // タップ判定は Card 側で持つので onClick は null
+      RadioButton(selected = product.isSelected, onClick = null)
+      Column(
+        modifier = Modifier
+          .weight(1f)
+          .padding(start = 12.dp),
       ) {
-        Text(product.name)
-        Button(onClick = { onClickProduct(product.productId) }) { Text(product.formattedPrice) }
+        Text(product.name, style = MaterialTheme.typography.titleMedium)
+        Text(product.productId, style = MaterialTheme.typography.bodySmall)
       }
+      Text(product.formattedPrice, style = MaterialTheme.typography.titleMedium)
     }
   }
 }
@@ -101,11 +161,13 @@ private fun CoinShopScreenPreview() {
       uiState = CoinShopUiState.Success(
         balance = 300,
         products = listOf(
-          CoinProductUiModel("coin_100", "100コイン", "￥120"),
-          CoinProductUiModel("coin_500", "500コイン", "￥600"),
+          CoinProductUiModel("coin_100", "100コイン", "￥120", isSelected = false),
+          CoinProductUiModel("coin_500", "500コイン", "￥600", isSelected = true),
         ),
+        isPurchaseEnabled = true,
       ),
       onClickProduct = {},
+      onClickPurchase = {},
       onClickRetry = {},
     )
   }
