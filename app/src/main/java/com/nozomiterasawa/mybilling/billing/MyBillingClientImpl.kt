@@ -18,10 +18,11 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.consumePurchase
-import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,6 +47,11 @@ class MyBillingClientImpl @Inject constructor(
   // https://developer.android.com/reference/com/android/billingclient/api/PurchasesUpdatedListener
   private val purchasesUpdatedListener =
     PurchasesUpdatedListener { result: BillingResult, purchases: List<Purchase>? ->
+      Log.d(
+        TAG,
+        "onPurchasesUpdated: code=${result.responseCode}, " +
+          "purchases=${purchases?.map { "${it.products} state=${it.purchaseState}" }}",
+      )
       val status = when (result.responseCode) {
         BillingResponseCode.OK -> PurchaseStatus.Updated(purchases.orEmpty())
         BillingResponseCode.USER_CANCELED -> PurchaseStatus.UserCanceled
@@ -62,6 +68,7 @@ class MyBillingClientImpl @Inject constructor(
   // BillingClient の接続状態
   private val billingClientStateListener = object : BillingClientStateListener {
     override fun onBillingSetupFinished(result: BillingResult) {
+      Log.d(TAG, "onBillingSetupFinished: code=${result.responseCode}")
       if (result.responseCode == BillingResponseCode.OK) {
         _billingClientStatus.tryEmit(MyBillingClientStatus.SetupSuccess)
       } else {
@@ -71,6 +78,7 @@ class MyBillingClientImpl @Inject constructor(
     }
 
     override fun onBillingServiceDisconnected() {
+      Log.d(TAG, "onBillingServiceDisconnected")
       // enableAutoServiceReconnection() により、次に API を呼んだときに PBL が自動で再接続する
       _billingClientStatus.tryEmit(MyBillingClientStatus.ServiceDisconnected)
     }
@@ -89,6 +97,7 @@ class MyBillingClientImpl @Inject constructor(
     .build()
 
   override fun startConnection() {
+    Log.d(TAG, "startConnection: isReady=${billingClient.isReady}")
     if (!billingClient.isReady) {
       billingClient.startConnection(billingClientStateListener)
     }
@@ -115,12 +124,25 @@ class MyBillingClientImpl @Inject constructor(
         },
       )
       .build()
-    val (result, productDetailsList) = billingClient.queryProductDetails(params)
+    Log.d(TAG, "queryProductDetails: start $productIdList isReady=${billingClient.isReady}")
+    // PBL 8 以降、取れなかった商品とその理由は unfetchedProductList に入る。
+    // ktx の queryProductDetails はこれを返さないので、コールバック版を suspend にして使う
+    val (result, queryResult) = suspendCancellableCoroutine { cont ->
+      billingClient.queryProductDetailsAsync(params) { result, queryResult ->
+        cont.resume(result to queryResult)
+      }
+    }
+    Log.d(
+      TAG,
+      "queryProductDetails: code=${result.responseCode} ${result.debugMessage}, " +
+        "fetched=${queryResult.productDetailsList.map { it.productId }}, " +
+        "unfetched=${queryResult.unfetchedProductList.map { "${it.productId}(status=${it.statusCode})" }}",
+    )
     if (result.responseCode != BillingResponseCode.OK) {
       throw BillingException.QueryProductDetails(result.responseCode)
     }
-    // Play Console に無い ID・未公開の商品は結果に含まれない（エラーにはならない）
-    return productDetailsList.orEmpty()
+    // Play Console に無い ID・未公開の商品は unfetchedProductList に入る（エラーにはならない）
+    return queryResult.productDetailsList
   }
 
   override suspend fun queryPurchases(productType: String): List<Purchase> {
@@ -128,6 +150,11 @@ class MyBillingClientImpl @Inject constructor(
       QueryPurchasesParams.newBuilder().setProductType(productType).build(),
     )
     // 失敗時も空リストが返るので、そのまま返すと「購入なし」と区別できない
+    Log.d(
+      TAG,
+      "queryPurchases: code=${result.billingResult.responseCode}, " +
+        "purchases=${result.purchasesList.map { "${it.products} state=${it.purchaseState}" }}",
+    )
     if (result.billingResult.responseCode != BillingResponseCode.OK) {
       throw BillingException.QueryPurchases(result.billingResult.responseCode)
     }
@@ -156,6 +183,7 @@ class MyBillingClientImpl @Inject constructor(
       .setPurchaseToken(purchase.purchaseToken)
       .build()
     val result = billingClient.consumePurchase(params).billingResult
+    Log.d(TAG, "consumePurchase: ${purchase.products} code=${result.responseCode}")
     if (result.responseCode != BillingResponseCode.OK) {
       throw BillingException.ConsumePurchase(result.responseCode)
     }

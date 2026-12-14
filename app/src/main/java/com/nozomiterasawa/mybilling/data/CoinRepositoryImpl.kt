@@ -57,6 +57,7 @@ class CoinRepositoryImpl @Inject constructor(
   private val connectMutex = Mutex()
 
   override suspend fun connect(): Boolean = connectMutex.withLock {
+    Log.d(TAG, "connect: isReady=${billingClient.isReady}")
     if (billingClient.isReady) return@withLock true
     coroutineScope {
       // startConnection の結果を取りこぼさないよう、先に購読を始めておく
@@ -66,7 +67,9 @@ class CoinRepositoryImpl @Inject constructor(
           .first()
       }
       billingClient.startConnection()
-      status.await() is MyBillingClientStatus.SetupSuccess
+      val result = status.await()
+      Log.d(TAG, "connect: result=$result")
+      result is MyBillingClientStatus.SetupSuccess
     }
   }
 
