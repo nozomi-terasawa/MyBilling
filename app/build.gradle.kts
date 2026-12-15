@@ -46,6 +46,7 @@ dependencies {
   implementation(libs.androidxActivityCompose)
   implementation(libs.androidxLifecycleViewmodelKtx)
   implementation(libs.androidxLifecycleRuntimeCompose)
+  implementation(libs.androidxLifecycleProcess)
 
   implementation(platform(libs.composeBom))
   implementation(libs.composeUi)

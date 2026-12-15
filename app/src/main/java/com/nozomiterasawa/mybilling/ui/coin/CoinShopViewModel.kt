@@ -47,15 +47,6 @@ class CoinShopViewModel @Inject constructor(
     load()
   }
 
-  // 保留中だった支払いの完了や、前回落ちて消費できなかった購入をここで拾う（公式ドキュメントの推奨は onResume）
-  fun onResume() {
-    viewModelScope.launch {
-      if (!coinRepository.connect()) return@launch
-      runCatching { coinRepository.processUnhandledPurchases() }
-        .onFailure { Log.e(TAG, "processUnhandledPurchases failed", it) }
-    }
-  }
-
   fun onClickRetry() {
     load()
   }

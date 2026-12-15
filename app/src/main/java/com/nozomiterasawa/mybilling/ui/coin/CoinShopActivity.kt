@@ -11,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nozomiterasawa.mybilling.R
 import dagger.hilt.android.AndroidEntryPoint
@@ -30,11 +29,6 @@ class CoinShopActivity : ComponentActivity() {
   private fun CoinShopCoordinator(viewModel: CoinShopViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uiBehaviors by viewModel.uiBehavior.collectAsStateWithLifecycle()
-
-    LifecycleResumeEffect(Unit) {
-      viewModel.onResume()
-      onPauseOrDispose { }
-    }
 
     LaunchedEffect(uiBehaviors) {
       uiBehaviors.forEach { behavior ->

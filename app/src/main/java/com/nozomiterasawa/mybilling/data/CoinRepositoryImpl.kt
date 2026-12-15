@@ -34,6 +34,13 @@ class CoinRepositoryImpl @Inject constructor(
   private val dataStore: DataStore<Preferences>,
 ) : CoinRepository {
 
+  // 購入直後は、購入結果を受けた処理とアプリ復帰時の処理が同じ購入で同時に走る。
+  // 付与と消費を 1 件ずつ順に行い、同じ購入を二重に消費しないようにする
+  private val purchaseMutex = Mutex()
+
+  // このプロセスで消費が済んだ購入。消費済みの購入をもう一度消費するとエラーになるため
+  private val consumedPurchaseTokens = mutableSetOf<String>()
+
   // launchBillingFlow には ProductDetails そのものが要るので、取得したものを持っておく
   private val productDetailsCache = mutableMapOf<String, ProductDetails>()
 
@@ -53,7 +60,7 @@ class CoinRepositoryImpl @Inject constructor(
       }
     }
 
-  // 画面の初期表示と onResume から同時に呼ばれるので、接続処理を重ねない
+  // 画面の初期表示とアプリ復帰時の処理から同時に呼ばれるので、接続処理を重ねない
   private val connectMutex = Mutex()
 
   override suspend fun connect(): Boolean = connectMutex.withLock {
@@ -98,25 +105,36 @@ class CoinRepositoryImpl @Inject constructor(
   }
 
   override suspend fun processUnhandledPurchases() {
-    // 消費型は消費するまで queryPurchases に残る
-    val purchases = billingClient.queryPurchases(BillingClient.ProductType.INAPP)
-    handlePurchases(purchases)
+    // 照会も順番待ちの中で行う。購入直後の処理が先に消費を終えていれば、ここでは空で返ってくる
+    purchaseMutex.withLock {
+      // 消費型は消費するまで queryPurchases に残る
+      val purchases = billingClient.queryPurchases(BillingClient.ProductType.INAPP)
+      handlePurchasesLocked(purchases)
+    }
   }
 
   /**
    * 購入を「付与 → 消費」の順で処理する。
    * 本番ではこの間にサーバーでの購入検証が入る（このアプリには BE が無いので省略）
    */
-  private suspend fun handlePurchases(purchases: List<Purchase>): CoinPurchaseResult? {
+  private suspend fun handlePurchases(purchases: List<Purchase>): CoinPurchaseResult? =
+    purchaseMutex.withLock { handlePurchasesLocked(purchases) }
+
+  // purchaseMutex を持った状態で呼ぶ
+  private suspend fun handlePurchasesLocked(purchases: List<Purchase>): CoinPurchaseResult? {
     var result: CoinPurchaseResult? = null
     purchases.forEach { purchase ->
       when (purchase.purchaseState) {
         Purchase.PurchaseState.PURCHASED -> {
           val coins = grantOnce(purchase)
-          // 消費に失敗しても、次の processUnhandledPurchases で再度消費される。
-          // 付与済みの記録があるので二重には付与されない
-          runCatching { billingClient.consumePurchase(purchase) }
-            .onFailure { Log.e(TAG, "consume failed", it) }
+          // アプリ復帰時の処理が先に同じ購入を消費していたら、もう一度は消費しない
+          if (purchase.purchaseToken !in consumedPurchaseTokens) {
+            // 消費に失敗しても、次の processUnhandledPurchases で再度消費される。
+            // 付与済みの記録があるので二重には付与されない
+            runCatching { billingClient.consumePurchase(purchase) }
+              .onSuccess { consumedPurchaseTokens += purchase.purchaseToken }
+              .onFailure { Log.e(TAG, "consume failed", it) }
+          }
           result = CoinPurchaseResult.Granted(coins)
         }
         // 支払い待ち。付与も消費もしない。支払いが済むと PURCHASED になって届く
