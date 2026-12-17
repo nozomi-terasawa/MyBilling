@@ -19,8 +19,12 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.consumePurchase
 import com.android.billingclient.api.queryPurchasesAsync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import javax.inject.Inject
@@ -31,16 +35,18 @@ class MyBillingClientImpl @Inject constructor(
   application: Application,
 ) : MyBillingClient {
 
-  // extraBufferCapacity を持たせて tryEmit で取りこぼさないようにする（リスナーは suspend できないため）。
+  // PBL のリスナーは suspend 関数ではなく、中で emit（受け取られるまで待つ）を呼べない。
+  // ankara-Android の AmebaBillingClientImpl と同じく、このスコープで launch してから emit する
+  private val job = Job()
+  private val scope = CoroutineScope(Dispatchers.Main + job)
+
   // replay = 0: 前回の接続失敗が再接続のときに流れてこないようにする
-  private val _billingClientStatus = MutableSharedFlow<MyBillingClientStatus>(
-    extraBufferCapacity = 8,
-  )
+  private val _billingClientStatus = MutableSharedFlow<MyBillingClientStatus>()
   override val billingClientStatus: SharedFlow<MyBillingClientStatus> = _billingClientStatus
 
   // replay = 0: 画面を開き直したときに前回の購入結果がもう一度流れないようにする。
   // 取りこぼした購入は queryPurchases で拾い直すので、ここで再送する必要はない
-  private val _purchaseStatus = MutableSharedFlow<PurchaseStatus>(extraBufferCapacity = 8)
+  private val _purchaseStatus = MutableSharedFlow<PurchaseStatus>()
   override val purchaseStatus: SharedFlow<PurchaseStatus> = _purchaseStatus
 
   // 購入フローの結果（完了・キャンセルなど）
@@ -62,7 +68,7 @@ class MyBillingClientImpl @Inject constructor(
           PurchaseStatus.Failed(result.responseCode)
         }
       }
-      _purchaseStatus.tryEmit(status)
+      scope.launch { _purchaseStatus.emit(status) }
     }
 
   // BillingClient の接続状態
@@ -70,17 +76,19 @@ class MyBillingClientImpl @Inject constructor(
     override fun onBillingSetupFinished(result: BillingResult) {
       Log.d(TAG, "onBillingSetupFinished: code=${result.responseCode}")
       if (result.responseCode == BillingResponseCode.OK) {
-        _billingClientStatus.tryEmit(MyBillingClientStatus.SetupSuccess)
+        scope.launch { _billingClientStatus.emit(MyBillingClientStatus.SetupSuccess) }
       } else {
         Log.e(TAG, "setup failed: ${result.responseCode} ${result.debugMessage}")
-        _billingClientStatus.tryEmit(MyBillingClientStatus.FailedToSetup(result.responseCode))
+        scope.launch {
+          _billingClientStatus.emit(MyBillingClientStatus.FailedToSetup(result.responseCode))
+        }
       }
     }
 
     override fun onBillingServiceDisconnected() {
       Log.d(TAG, "onBillingServiceDisconnected")
       // enableAutoServiceReconnection() により、次に API を呼んだときに PBL が自動で再接続する
-      _billingClientStatus.tryEmit(MyBillingClientStatus.ServiceDisconnected)
+      scope.launch { _billingClientStatus.emit(MyBillingClientStatus.ServiceDisconnected) }
     }
   }
 
@@ -105,6 +113,7 @@ class MyBillingClientImpl @Inject constructor(
 
   override fun endConnection() {
     billingClient.endConnection()
+    job.cancel()
   }
 
   override val isReady: Boolean
