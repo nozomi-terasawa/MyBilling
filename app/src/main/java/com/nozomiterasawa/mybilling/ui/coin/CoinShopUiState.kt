@@ -10,6 +10,7 @@ data class CoinShopViewModelState(
   val balance: Int = 0,
   val products: List<CoinProduct> = emptyList(),
   val selectedProductId: String? = null,
+  val isAutoConsumeEnabled: Boolean = true,
   val behaviors: List<CoinShopUiBehavior> = emptyList(),
 ) {
   fun toUiState(): CoinShopUiState = when {
@@ -26,6 +27,7 @@ data class CoinShopViewModelState(
         )
       },
       isPurchaseEnabled = selectedProductId != null,
+      isAutoConsumeEnabled = isAutoConsumeEnabled,
     )
   }
 
@@ -39,6 +41,7 @@ sealed interface CoinShopUiState {
     val balance: Int,
     val products: List<CoinProductUiModel>,
     val isPurchaseEnabled: Boolean,
+    val isAutoConsumeEnabled: Boolean,
   ) : CoinShopUiState
 }
 

@@ -11,4 +11,5 @@
   <string name="coin_shop_pending">支払いが保留中です。完了するとコインが追加されます</string>
   <string name="coin_shop_canceled">購入をキャンセルしました</string>
   <string name="coin_shop_failed">購入に失敗しました</string>
+  <string name="coin_shop_auto_consume">購入後すぐに消費する（検証用）</string>
 </resources>

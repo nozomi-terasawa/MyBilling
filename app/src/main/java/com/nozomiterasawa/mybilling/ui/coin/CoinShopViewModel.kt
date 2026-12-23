@@ -40,6 +40,11 @@ class CoinShopViewModel @Inject constructor(
       }
     }
     viewModelScope.launch {
+      coinRepository.isAutoConsumeEnabled.collect { enabled ->
+        viewModelState.update { it.copy(isAutoConsumeEnabled = enabled) }
+      }
+    }
+    viewModelScope.launch {
       coinRepository.purchaseResult.collect { result ->
         addBehavior(result.toBehavior())
       }
@@ -65,6 +70,10 @@ class CoinShopViewModel @Inject constructor(
           addBehavior(CoinShopUiBehavior.ShowFailed)
         }
     }
+  }
+
+  fun onChangeAutoConsume(enabled: Boolean) {
+    viewModelScope.launch { coinRepository.setAutoConsumeEnabled(enabled) }
   }
 
   fun consumeBehavior(behavior: CoinShopUiBehavior) {

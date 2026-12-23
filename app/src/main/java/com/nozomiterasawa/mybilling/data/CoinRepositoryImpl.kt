@@ -6,6 +6,7 @@ import android.app.Activity
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -45,6 +46,13 @@ class CoinRepositoryImpl @Inject constructor(
   private val productDetailsCache = mutableMapOf<String, ProductDetails>()
 
   override val coinBalance: Flow<Int> = dataStore.data.map { it[KEY_BALANCE] ?: 0 }
+
+  override val isAutoConsumeEnabled: Flow<Boolean> =
+    dataStore.data.map { it[KEY_AUTO_CONSUME] ?: true }
+
+  override suspend fun setAutoConsumeEnabled(enabled: Boolean) {
+    dataStore.edit { it[KEY_AUTO_CONSUME] = enabled }
+  }
 
   override val purchaseResult: Flow<CoinPurchaseResult> =
     billingClient.purchaseStatus.mapNotNull { status ->
@@ -123,12 +131,15 @@ class CoinRepositoryImpl @Inject constructor(
   // purchaseMutex を持った状態で呼ぶ
   private suspend fun handlePurchasesLocked(purchases: List<Purchase>): CoinPurchaseResult? {
     var result: CoinPurchaseResult? = null
+    val autoConsume = isAutoConsumeEnabled.first()
     purchases.forEach { purchase ->
       when (purchase.purchaseState) {
         Purchase.PurchaseState.PURCHASED -> {
           val coins = grantOnce(purchase)
           // アプリ復帰時の処理が先に同じ購入を消費していたら、もう一度は消費しない
-          if (purchase.purchaseToken !in consumedPurchaseTokens) {
+          if (!autoConsume) {
+            Log.d(TAG, "auto consume disabled: skip consume ${purchase.products}")
+          } else if (purchase.purchaseToken !in consumedPurchaseTokens) {
             // 消費に失敗しても、次の processUnhandledPurchases で再度消費される。
             // 付与済みの記録があるので二重には付与されない
             runCatching { billingClient.consumePurchase(purchase) }
@@ -166,5 +177,6 @@ class CoinRepositoryImpl @Inject constructor(
     const val TAG = "CoinRepository"
     val KEY_BALANCE = intPreferencesKey("coin_balance")
     val KEY_GRANTED_TOKENS = stringSetPreferencesKey("granted_purchase_tokens")
+    val KEY_AUTO_CONSUME = booleanPreferencesKey("auto_consume")
   }
 }

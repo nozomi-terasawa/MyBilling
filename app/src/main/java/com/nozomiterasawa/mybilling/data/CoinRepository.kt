@@ -20,4 +20,9 @@ interface CoinRepository {
 
   // 取りこぼした購入（アプリが落ちた・保留が完了した等）を拾って付与・消費する
   suspend fun processUnhandledPurchases()
+
+  // 検証用。false の間は付与だけして消費しない（消費前の払い戻しなどを試すため）
+  val isAutoConsumeEnabled: Flow<Boolean>
+
+  suspend fun setAutoConsumeEnabled(enabled: Boolean)
 }

@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ internal fun CoinShopScreen(
   onClickProduct: (productId: String) -> Unit,
   onClickPurchase: () -> Unit,
   onClickRetry: () -> Unit,
+  onChangeAutoConsume: (enabled: Boolean) -> Unit,
 ) {
   Scaffold(
     topBar = { TopAppBar(title = { Text(stringResource(R.string.coin_shop_title)) }) },
@@ -73,7 +75,9 @@ internal fun CoinShopScreen(
       is CoinShopUiState.Success -> SuccessSection(
         balance = uiState.balance,
         products = uiState.products,
+        isAutoConsumeEnabled = uiState.isAutoConsumeEnabled,
         onClickProduct = onClickProduct,
+        onChangeAutoConsume = onChangeAutoConsume,
         modifier = modifier,
       )
     }
@@ -84,7 +88,9 @@ internal fun CoinShopScreen(
 private fun SuccessSection(
   balance: Int,
   products: List<CoinProductUiModel>,
+  isAutoConsumeEnabled: Boolean,
   onClickProduct: (productId: String) -> Unit,
+  onChangeAutoConsume: (enabled: Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   LazyColumn(
@@ -97,6 +103,15 @@ private fun SuccessSection(
         text = stringResource(R.string.coin_shop_balance, balance),
         style = MaterialTheme.typography.headlineSmall,
       )
+    }
+    item {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          text = stringResource(R.string.coin_shop_auto_consume),
+          modifier = Modifier.weight(1f),
+        )
+        Switch(checked = isAutoConsumeEnabled, onCheckedChange = onChangeAutoConsume)
+      }
     }
     if (products.isEmpty()) {
       // Play Console に商品が無い・有効になっていないと空になる
@@ -165,10 +180,12 @@ private fun CoinShopScreenPreview() {
           CoinProductUiModel("coin_500", "500コイン", "￥600", isSelected = true),
         ),
         isPurchaseEnabled = true,
+        isAutoConsumeEnabled = true,
       ),
       onClickProduct = {},
       onClickPurchase = {},
       onClickRetry = {},
+      onChangeAutoConsume = {},
     )
   }
 }

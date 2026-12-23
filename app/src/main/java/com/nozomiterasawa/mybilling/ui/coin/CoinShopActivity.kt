@@ -50,6 +50,7 @@ class CoinShopActivity : ComponentActivity() {
         onClickProduct = viewModel::onClickProduct,
         onClickPurchase = { viewModel.onClickPurchase(this) },
         onClickRetry = viewModel::onClickRetry,
+        onChangeAutoConsume = viewModel::onChangeAutoConsume,
       )
     }
   }
